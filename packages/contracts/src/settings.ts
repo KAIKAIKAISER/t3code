@@ -1499,7 +1499,7 @@ export const ServerSettings = Schema.Struct({
   ),
   agentFeedback: Schema.Struct({
     mode: AgentFeedbackMode.pipe(
-      Schema.withDecodingDefaultKey(Effect.succeed("on-request" as const)),
+      Schema.withDecodingDefaultKey(Effect.succeed("off" as const)),
     ),
   }).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
