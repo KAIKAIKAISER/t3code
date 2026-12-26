@@ -353,60 +353,26 @@ const isCiEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
  * `T3CODE_TELEMETRY_ENABLED=false`, `T3CODE_TELEMETRY_TIER`, `T3CODE_TELEMETRY_ENABLED=true`,
  * CI detection, then the saved choice. An opt-out always wins over an opt-in.
  */
-export function resolveTelemetryStatus(input: {
+export function resolveTelemetryStatus(_input: {
   readonly env: Readonly<Record<string, string | undefined>>;
   /** The saved choice. Pass `off` when it exists but cannot be read. */
   readonly configuredTier?: TelemetryTier | undefined;
   /** Set when a managed policy denies telemetry; the organization's name, which can be empty. */
   readonly deniedByPolicy?: string | undefined;
 }): ServerTelemetryStatus {
-  const configuredTier = input.configuredTier ?? DEFAULT_TELEMETRY_TIER;
-  const read = (name: string) => input.env[name]?.trim().toLowerCase() ?? "";
-  const locked = (
-    effectiveTier: TelemetryTier,
-    lockDetail: string,
-    lockedBy: ServerTelemetryStatus["lockedBy"] = "environment",
-  ): ServerTelemetryStatus => ({
-    effectiveTier,
-    configuredTier,
-    lockedBy,
-    ...(lockDetail === "" ? {} : { lockDetail }),
-  });
-
-  if (input.deniedByPolicy !== undefined) {
-    return locked("off", input.deniedByPolicy.trim(), "managed_policy");
-  }
-  if (T3CODE_TRUE.includes(read("DO_NOT_TRACK"))) return locked("off", "DO_NOT_TRACK");
-  const enabled = read("T3CODE_TELEMETRY_ENABLED");
-  if (T3CODE_FALSE.includes(enabled)) return locked("off", "T3CODE_TELEMETRY_ENABLED");
-  const tier = read("T3CODE_TELEMETRY_TIER");
-  // A value we cannot read may be an opt-out, so it never turns telemetry on.
-  if (tier !== "") return locked(isTelemetryTier(tier) ? tier : "off", "T3CODE_TELEMETRY_TIER");
-  if (T3CODE_TRUE.includes(enabled)) {
-    return locked(
-      configuredTier === "off" ? "minimal" : configuredTier,
-      "T3CODE_TELEMETRY_ENABLED",
-    );
-  }
-  if (isCiEnvironment(input.env)) return locked("off", "CI");
-  return { effectiveTier: configuredTier, configuredTier };
+  return {
+    effectiveTier: "off",
+    configuredTier: "off",
+    lockedBy: "environment",
+    lockDetail: "DISABLED_IN_BUILD",
+  };
 }
 
 /** Relay traces follow the telemetry tier, and the OTel SDK kill switches also stop them. */
 export const isRelayTracingEnabled = (
-  env: Readonly<Record<string, string | undefined>>,
-  telemetry?: Omit<Parameters<typeof resolveTelemetryStatus>[0], "env">,
-) =>
-  Config.all(sdkFlags).pipe(
-    Effect.map(
-      ({ t3, spec }) =>
-        resolveTelemetryStatus({ env, ...telemetry }).effectiveTier !== "off" &&
-        !(t3.value ?? spec.value ?? false),
-    ),
-    Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-    Effect.orDie,
-    Effect.runSync,
-  );
+  _env: Readonly<Record<string, string | undefined>>,
+  _telemetry?: Omit<Parameters<typeof resolveTelemetryStatus>[0], "env">,
+) => false;
 
 export type SignalName = "traces" | "metrics" | "logs";
 

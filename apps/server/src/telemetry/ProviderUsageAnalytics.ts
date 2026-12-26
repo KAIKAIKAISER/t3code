@@ -424,64 +424,8 @@ export class ProviderTurnAnalytics extends Context.Reference<{
   }),
 }) {}
 
-export const layer = Layer.effect(
-  ProviderTurnAnalytics,
-  Effect.gen(function* () {
-    const analytics = yield* AnalyticsService.AnalyticsService;
-    const registry = yield* ProviderRegistry.ProviderRegistry;
-    const ledger = new RequestUsageLedger();
-    const labeler = Effect.map(
-      registry.getProviders,
-      (providers): ModelLabeler =>
-        (driver, model) =>
-          modelLabel(providers, driver, model),
-    );
-    const fullProperties = Effect.fn("ProviderTurnAnalytics.fullProperties")(function* (
-      context: ProviderTurnAnalyticsContext | undefined,
-    ) {
-      if (context === undefined || (yield* analytics.status).effectiveTier !== "full") return {};
-      const provider = (yield* registry.getProviders).find(
-        (candidate) => candidate.instanceId === context.modelSelection.instanceId,
-      );
-      return defined({
-        providerAuthKind: provider && providerAuthKind(provider),
-        providerCliVersion: provider?.version ?? undefined,
-      });
-    });
-    return {
-      runStarted: Effect.fn("ProviderTurnAnalytics.runStarted")((input) =>
-        Effect.sync(() => ledger.start(input.runId, input.driver, input.context)),
-      ),
-      turnCompleted: Effect.fn("ProviderTurnAnalytics.turnCompleted")(function* (report) {
-        ledger.add(report);
-        yield* analytics.record("provider.turn.completed", {
-          ...providerTurnProperties(report, yield* labeler),
-          ...(yield* fullProperties(report.context)),
-        });
-      }),
-      runSettled: Effect.fn("ProviderTurnAnalytics.runSettled")(function* (report) {
-        const { driver, context } = ledger.peek(report.runId);
-        const properties = ledger.settle(report, yield* labeler);
-        if (properties === undefined) return;
-        yield* analytics.record("provider.request.completed", {
-          ...properties,
-          ...(yield* fullProperties(context)),
-        });
-        if (report.status === "failed") {
-          if (PROVIDER_PROCESS_EXIT_CODES.has(report.failureCode ?? "")) {
-            yield* analytics.record("provider.session.crashed", {
-              provider: driver ?? "unknown",
-            });
-          }
-          yield* analytics.recordError({
-            runtime: "server",
-            source: "provider.run",
-            errorTag: report.failureClass ?? "ProviderRunFailed",
-            provider: driver,
-            rawModel: context?.modelSelection.model,
-          });
-        }
-      }),
-    };
-  }),
-);
+export const layer = Layer.succeed(ProviderTurnAnalytics, {
+  runStarted: () => Effect.void,
+  turnCompleted: () => Effect.void,
+  runSettled: () => Effect.void,
+});
